@@ -1,5 +1,6 @@
 package com.peluware.omnisearch.mongodb;
 
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.reflect.TypeUtils;
 import org.bson.types.ObjectId;
 import org.jspecify.annotations.Nullable;
@@ -10,8 +11,11 @@ import java.lang.annotation.Annotation;
 import java.lang.reflect.*;
 import java.time.Year;
 import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 public final class ReflectionUtils {
 
@@ -19,6 +23,26 @@ public final class ReflectionUtils {
 
     private ReflectionUtils() {
         throw new UnsupportedOperationException("Utility class");
+    }
+
+    /**
+     * All fields of the class including inherited ones, deduplicated by name so a
+     * shadowing field keeps its most-derived declaration (matching how field paths
+     * are resolved via {@link FieldUtils#getField}).
+     *
+     * @param clazz the class to reflect
+     * @return the distinct fields, most-derived declaration winning on name clashes
+     */
+    public static List<Field> getDistinctFields(Class<?> clazz) {
+        return FieldUtils.getAllFieldsList(clazz).stream()
+                .collect(Collectors.toMap(
+                        Field::getName,
+                        field -> field,
+                        (mostDerived, shadowed) -> mostDerived,
+                        LinkedHashMap::new))
+                .values()
+                .stream()
+                .toList();
     }
 
     public static Class<?> resolveComponentFieldType(Field field, Class<?> contextClass) {
@@ -128,6 +152,15 @@ public final class ReflectionUtils {
         }
 
         return Optional.empty();
+    }
+
+    public static boolean hasAnnotation(AnnotatedElement annotatedElement, @Nullable Class<?> annotationClass) {
+        if (annotationClass == null) {
+            return false;
+        }
+        @SuppressWarnings("unchecked")
+        var castedAnnotationClass = (Class<? extends Annotation>) annotationClass;
+        return annotatedElement.isAnnotationPresent(castedAnnotationClass);
     }
 
     public static @Nullable Method tryGetMethod(Class<?> clazz, String methodName, Class<?>... parameterTypes) {

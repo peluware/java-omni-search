@@ -7,6 +7,7 @@ public class DefaultRsqlMongoBuilderOptions extends DefaultRsqlBuilderOptions im
 
     private RsqlMongoComparisionFilterBuilder filterBuilder;
 
+    @Override
     public RsqlMongoComparisionFilterBuilder getComparisionFilterBuilder() {
         if (this.filterBuilder == null) {
             this.filterBuilder = new DefaultRsqlMongoComparisionFilterBuilder();

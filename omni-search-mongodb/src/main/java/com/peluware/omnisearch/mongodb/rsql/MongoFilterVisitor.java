@@ -1,7 +1,8 @@
 package com.peluware.omnisearch.mongodb.rsql;
 
-import com.peluware.omnisearch.mongodb.resolvers.PropertyNameResolver;
 import com.peluware.omnisearch.mongodb.ReflectionUtils;
+import com.peluware.omnisearch.mongodb.mapping.CompositeMongoMappingProvider;
+import com.peluware.omnisearch.mongodb.mapping.MongoMappingProvider;
 import cz.jirutka.rsql.parser.ast.*;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.bson.conversions.Bson;
@@ -18,16 +19,22 @@ import static com.mongodb.client.model.Filters.*;
 public class MongoFilterVisitor<T> implements RSQLVisitor<Bson, Void> {
 
     private static final Logger log = LoggerFactory.getLogger(MongoFilterVisitor.class);
-    private static final Map<String, FieldPath> FIELD_PATH_CACHE = new ConcurrentHashMap<>();
 
     private final Class<T> documentClass;
     private final RsqlMongoBuilderOptions builderOptions;
+    private final MongoMappingProvider mappingProvider;
 
-    // Cache simple para evitar reflexión repetida
+    // Per-instance cache to avoid repeated reflection within a query
+    private final Map<String, FieldPath> fieldPathCache = new ConcurrentHashMap<>();
 
-    public MongoFilterVisitor(Class<T> documentClass, RsqlMongoBuilderOptions builderOptions) {
+    public MongoFilterVisitor(Class<T> documentClass, RsqlMongoBuilderOptions builderOptions, MongoMappingProvider mappingProvider) {
         this.documentClass = documentClass;
         this.builderOptions = builderOptions;
+        this.mappingProvider = mappingProvider;
+    }
+
+    public MongoFilterVisitor(Class<T> documentClass, RsqlMongoBuilderOptions builderOptions) {
+        this(documentClass, builderOptions, CompositeMongoMappingProvider.withDefaults());
     }
 
     public MongoFilterVisitor(Class<T> documentClass) {
@@ -54,7 +61,7 @@ public class MongoFilterVisitor<T> implements RSQLVisitor<Bson, Void> {
 
         var filters = new ArrayList<Bson>();
         for (var childNode : children) {
-            filters.add(childNode.accept(this, null));
+            filters.add(childNode.accept(this));
         }
 
         return switch (node.getOperator()) {
@@ -84,7 +91,7 @@ public class MongoFilterVisitor<T> implements RSQLVisitor<Bson, Void> {
     protected FieldPath findFieldType(String originalPath, Class<?> clazz) {
         // Usar cache
         var cacheKey = clazz.getName() + "#" + originalPath;
-        var cached = FIELD_PATH_CACHE.get(cacheKey);
+        var cached = fieldPathCache.get(cacheKey);
         if (cached != null) {
             return cached;
         }
@@ -109,7 +116,7 @@ public class MongoFilterVisitor<T> implements RSQLVisitor<Bson, Void> {
                     ? ReflectionUtils.resolveComponentFieldType(field, currentClass)
                     : resolvedClass;
 
-            paths.add(PropertyNameResolver.resolvePropertyName(field));
+            paths.add(mappingProvider.propertyName(field));
             log.trace("Resolved field '{}' to path '{}' with type '{}'", attribute, paths.getLast(), currentClass.getName());
         }
 
@@ -117,20 +124,11 @@ public class MongoFilterVisitor<T> implements RSQLVisitor<Bson, Void> {
         var result = new FieldPath(resolvedPath, currentClass);
 
         // Cache del resultado
-        FIELD_PATH_CACHE.put(cacheKey, result);
+        fieldPathCache.put(cacheKey, result);
 
         log.debug("Resolved full path '{}' to '{}' with final type '{}'", originalPath, resolvedPath, currentClass.getName());
 
         return result;
-    }
-
-
-    /**
-     * Limpia el cache. Útil para tests.
-     */
-    public static void clearCache() {
-        FIELD_PATH_CACHE.clear();
-        log.debug("Field path cache cleared");
     }
 
 

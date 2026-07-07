@@ -32,7 +32,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 
-public class JpaPredicateVisitor<T> implements RSQLVisitor<Predicate, Object> {
+public class JpaPredicateVisitor<T> implements RSQLVisitor<Predicate, Void> {
 
     private static final Logger log = LoggerFactory.getLogger(JpaPredicateVisitor.class);
 
@@ -49,20 +49,20 @@ public class JpaPredicateVisitor<T> implements RSQLVisitor<Predicate, Object> {
     }
 
     @Override
-    public Predicate visit(AndNode node, Object param) {
+    public Predicate visit(AndNode node, Void param) {
         log.debug("Creating Predicate for AndNode: {}", node);
         return visitLogicalNode(node);
     }
 
     @Override
-    public Predicate visit(OrNode node, Object param) {
+    public Predicate visit(OrNode node, Void param) {
         log.debug("Creating Predicate for OrNode: {}", node);
         return visitLogicalNode(node);
     }
 
 
     @Override
-    public Predicate visit(ComparisonNode node, Object param) {
+    public Predicate visit(ComparisonNode node, Void param) {
         log.debug("Creating Predicate for ComparisonNode: {}", node);
 
         var argumentParser = builderOptions.getArgumentParser();

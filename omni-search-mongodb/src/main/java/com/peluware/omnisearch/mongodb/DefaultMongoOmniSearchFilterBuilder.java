@@ -2,11 +2,12 @@ package com.peluware.omnisearch.mongodb;
 
 import com.peluware.omnisearch.EnumSearchCandidate;
 import com.peluware.omnisearch.OmniSearchBaseOptions;
+import com.peluware.omnisearch.mongodb.mapping.CompositeMongoMappingProvider;
+import com.peluware.omnisearch.mongodb.mapping.MongoMappingProvider;
 import com.peluware.omnisearch.mongodb.rsql.DefaultRsqlMongoBuilderOptions;
 import com.peluware.omnisearch.mongodb.rsql.MongoFilterVisitor;
 import com.peluware.omnisearch.mongodb.rsql.RsqlMongoBuilderOptions;
 import com.peluware.omnisearch.utils.ParseNumber;
-import com.peluware.omnisearch.mongodb.resolvers.PropertyNameResolver;
 import cz.jirutka.rsql.parser.RSQLParser;
 import org.bson.Document;
 import org.bson.conversions.Bson;
@@ -16,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.time.Year;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -43,33 +45,23 @@ public class DefaultMongoOmniSearchFilterBuilder implements MongoOmniSearchFilte
      */
     protected static final Pattern OBJECT_ID_PATTERN = Pattern.compile("^[0-9a-fA-F]{24}$");
 
-    private static volatile FieldInclusionStrategy fieldInclusionStrategy = new DefaultFieldInclusionStrategy();
-
-    private static final Map<Class<?>, List<Field>> BASIC_FIELDS = new ConcurrentHashMap<>();
-    private static final Map<Class<?>, List<Field>> COMPLEX_FIELDS = new ConcurrentHashMap<>();
-
     private static final Logger log = LoggerFactory.getLogger(DefaultMongoOmniSearchFilterBuilder.class);
 
-    protected static List<Field> getBasicFields(Class<?> clazz) {
-        return BASIC_FIELDS.computeIfAbsent(clazz, c -> Arrays.stream(c.getDeclaredFields())
-                .filter(fieldInclusionStrategy::include)
-                .filter(field -> ReflectionUtils.isBasicField(field, clazz) || ReflectionUtils.isBasicCompositeField(field, clazz))
-                .toList());
-    }
-
-    protected static List<Field> getComplexFields(Class<?> clazz) {
-        return COMPLEX_FIELDS.computeIfAbsent(clazz, c -> Arrays.stream(c.getDeclaredFields())
-                .filter(fieldInclusionStrategy::include)
-                .filter(field -> !ReflectionUtils.isBasicField(field, clazz) && !ReflectionUtils.isBasicCompositeField(field, clazz))
-                .toList());
-    }
+    private final Map<Class<?>, List<Field>> basicFieldsCache = new ConcurrentHashMap<>();
+    private final Map<Class<?>, List<Field>> complexFieldsCache = new ConcurrentHashMap<>();
 
     private final RSQLParser rsqlParser;
     private final RsqlMongoBuilderOptions rsqlBuilderOptions;
+    private final MongoMappingProvider mappingProvider;
 
-    public DefaultMongoOmniSearchFilterBuilder(RSQLParser rsqlParser, RsqlMongoBuilderOptions rsqlBuilderOptions) {
+    public DefaultMongoOmniSearchFilterBuilder(RSQLParser rsqlParser, RsqlMongoBuilderOptions rsqlBuilderOptions, MongoMappingProvider mappingProvider) {
         this.rsqlParser = rsqlParser;
         this.rsqlBuilderOptions = rsqlBuilderOptions;
+        this.mappingProvider = mappingProvider;
+    }
+
+    public DefaultMongoOmniSearchFilterBuilder(RSQLParser rsqlParser, RsqlMongoBuilderOptions rsqlBuilderOptions) {
+        this(rsqlParser, rsqlBuilderOptions, CompositeMongoMappingProvider.withDefaults());
     }
 
     public DefaultMongoOmniSearchFilterBuilder(RSQLParser rsqlParser) {
@@ -78,6 +70,31 @@ public class DefaultMongoOmniSearchFilterBuilder implements MongoOmniSearchFilte
 
     public DefaultMongoOmniSearchFilterBuilder() {
         this(new RSQLParser());
+    }
+
+    protected List<Field> getBasicFields(Class<?> clazz) {
+        return basicFieldsCache.computeIfAbsent(clazz, c -> ReflectionUtils.getDistinctFields(c).stream()
+                .filter(this::isSearchable)
+                .filter(field -> ReflectionUtils.isBasicField(field, c) || ReflectionUtils.isBasicCompositeField(field, c))
+                .toList());
+    }
+
+    protected List<Field> getComplexFields(Class<?> clazz) {
+        return complexFieldsCache.computeIfAbsent(clazz, c -> ReflectionUtils.getDistinctFields(c).stream()
+                .filter(this::isSearchable)
+                .filter(field -> !ReflectionUtils.isBasicField(field, c) && !ReflectionUtils.isBasicCompositeField(field, c))
+                .toList());
+    }
+
+    /**
+     * A field is searchable when it is not structurally excluded (static or
+     * transient) and no mapping provider marks it as transient.
+     */
+    private boolean isSearchable(Field field) {
+        var modifiers = field.getModifiers();
+        return !Modifier.isStatic(modifiers)
+                && !Modifier.isTransient(modifiers)
+                && !mappingProvider.isFieldTransient(field);
     }
 
     @Override
@@ -93,7 +110,7 @@ public class DefaultMongoOmniSearchFilterBuilder implements MongoOmniSearchFilte
         var query = options.getQuery();
         if (query != null) {
             var node = rsqlParser.parse(query);
-            var visitor = new MongoFilterVisitor<>(documentClass, rsqlBuilderOptions);
+            var visitor = new MongoFilterVisitor<>(documentClass, rsqlBuilderOptions, mappingProvider);
             var rsqlFilter = node.accept(visitor);
             filters = and(filters, rsqlFilter);
         }
@@ -106,15 +123,15 @@ public class DefaultMongoOmniSearchFilterBuilder implements MongoOmniSearchFilte
         var searchFilters = new ArrayList<>(getSearchFilters(search, documentClass, ""));
 
         // Search in propagated properties (nested documents and arrays)
-        for (var path : propagations) {
+        for (var propagation : propagations) {
 
             var field = getComplexFields(documentClass).stream()
-                    .filter(f -> f.getName().equals(path))
+                    .filter(f -> f.getName().equals(propagation))
                     .findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException("Propagation path '" + path + "' not found in class " + documentClass.getName()));
+                    .orElseThrow(() -> new IllegalArgumentException("Propagation path '" + propagation + "' not found in class " + documentClass.getName()));
 
             var fieldType = field.getType();
-            var pathName = PropertyNameResolver.resolvePropertyName(field);
+            var pathName = mappingProvider.propertyName(field);
 
             searchFilters.addAll(getSearchFilters(search, fieldType, pathName + "."));
         }
@@ -132,7 +149,7 @@ public class DefaultMongoOmniSearchFilterBuilder implements MongoOmniSearchFilte
         for (var field : getBasicFields(clazz)) {
             try {
 
-                var originalPropertyName = PropertyNameResolver.resolvePropertyName(field);
+                var originalPropertyName = mappingProvider.propertyName(field);
                 var propertyName = prefix + originalPropertyName;
                 var basicPredicates = getBasicPredicates(search, field.getType(), propertyName);
 
@@ -204,11 +221,5 @@ public class DefaultMongoOmniSearchFilterBuilder implements MongoOmniSearchFilte
         }
 
         return null;
-    }
-
-    public static void setFieldInclusionStrategy(FieldInclusionStrategy strategy) {
-        fieldInclusionStrategy = Objects.requireNonNull(strategy, "FieldInclusionStrategy cannot be null");
-        BASIC_FIELDS.clear();
-        COMPLEX_FIELDS.clear();
     }
 }

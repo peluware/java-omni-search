@@ -5,7 +5,8 @@ import com.peluware.omnisearch.OmniSearch;
 import com.peluware.omnisearch.OmniSearchBaseOptions;
 import com.peluware.omnisearch.OmniSearchOptions;
 import com.mongodb.client.MongoDatabase;
-import com.peluware.omnisearch.mongodb.resolvers.CollectionNameResolver;
+import com.peluware.omnisearch.mongodb.mapping.CompositeMongoMappingProvider;
+import com.peluware.omnisearch.mongodb.mapping.MongoMappingProvider;
 import com.peluware.omnisearch.mongodb.rsql.DefaultRsqlMongoBuilderOptions;
 import com.peluware.omnisearch.mongodb.rsql.RsqlMongoBuilderOptions;
 import cz.jirutka.rsql.parser.RSQLParser;
@@ -31,14 +32,24 @@ public class MongoOmniSearch implements OmniSearch {
 
     private final MongoDatabase database;
     private final MongoOmniSearchFilterBuilder filterBuilder;
+    private final MongoMappingProvider mappingProvider;
 
-    public MongoOmniSearch(MongoDatabase database, MongoOmniSearchFilterBuilder filterBuilder) {
+    public MongoOmniSearch(MongoDatabase database, MongoOmniSearchFilterBuilder filterBuilder, MongoMappingProvider mappingProvider) {
         this.database = database;
         this.filterBuilder = filterBuilder;
+        this.mappingProvider = mappingProvider;
+    }
+
+    public MongoOmniSearch(MongoDatabase database, MongoOmniSearchFilterBuilder filterBuilder) {
+        this(database, filterBuilder, CompositeMongoMappingProvider.withDefaults());
+    }
+
+    public MongoOmniSearch(MongoDatabase database, RSQLParser rsqlParser, RsqlMongoBuilderOptions rsqlBuilderOptions, MongoMappingProvider mappingProvider) {
+        this(database, new DefaultMongoOmniSearchFilterBuilder(rsqlParser, rsqlBuilderOptions, mappingProvider), mappingProvider);
     }
 
     public MongoOmniSearch(MongoDatabase database, RSQLParser rsqlParser, RsqlMongoBuilderOptions rsqlBuilderOptions) {
-        this(database, new DefaultMongoOmniSearchFilterBuilder(rsqlParser, rsqlBuilderOptions));
+        this(database, rsqlParser, rsqlBuilderOptions, CompositeMongoMappingProvider.withDefaults());
     }
 
     public MongoOmniSearch(MongoDatabase database, RSQLParser rsqlParser) {
@@ -52,7 +63,7 @@ public class MongoOmniSearch implements OmniSearch {
     @Override
     public <E> List<E> list(Class<E> entityClass, OmniSearchOptions options) {
 
-        var collectionName = CollectionNameResolver.resolveCollectionName(entityClass);
+        var collectionName = mappingProvider.collectionName(entityClass);
         var collection = database.getCollection(collectionName, entityClass);
 
         var filter = filterBuilder.buildFilter(entityClass, options);
@@ -95,7 +106,7 @@ public class MongoOmniSearch implements OmniSearch {
     @Override
     public <E> long count(Class<E> entityClass, OmniSearchBaseOptions options) {
 
-        var collectionName = CollectionNameResolver.resolveCollectionName(entityClass);
+        var collectionName = mappingProvider.collectionName(entityClass);
         var collection = database.getCollection(collectionName, entityClass);
 
         var filter = filterBuilder.buildFilter(entityClass, options);
