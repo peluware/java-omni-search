@@ -132,7 +132,6 @@ class JpaOmniSearchTest {
             em.remove(user);
         }
         em.getTransaction().commit();
-        em.close();
     }
 
     // Search tests

@@ -61,12 +61,15 @@ public class DefaultRsqlArgumentParser implements RsqlArgumentParser {
 
         log.debug("Parsing argument ''{}'' as type {}", argument, type.getSimpleName());
 
-        // Handle null values
-        if (argument == null || argument.isBlank()) {
+        if (argument == null) {
             return null;
         }
 
         argument = argument.trim();
+
+        if (argument.isEmpty() && !type.equals(String.class)) {
+            return null;
+        }
 
         try {
             // Check custom parsers first

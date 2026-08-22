@@ -80,6 +80,12 @@ public class DefaultRsqlJpaComparisionPredicateBuilder implements RsqlJpaCompari
         if (RSQLOperators.NOT_IN.equals(operator)) {
             return createNotIn(propertyPath, arguments, cb);
         }
+        if (RSQLOperators.IS_NULL.equals(operator)) {
+            return createIsNull(propertyPath, cb);
+        }
+        if (RSQLOperators.NOT_NULL.equals(operator)) {
+            return createIsNotNull(propertyPath, cb);
+        }
 
         throw new RsqlUnknowComparisionOperatorException(operator.getSymbol());
     }

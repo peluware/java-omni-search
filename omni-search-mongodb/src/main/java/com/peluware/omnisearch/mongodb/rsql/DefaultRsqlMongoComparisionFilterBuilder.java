@@ -59,6 +59,12 @@ public class DefaultRsqlMongoComparisionFilterBuilder implements RsqlMongoCompar
         if (RSQLOperators.NOT_IN.equals(operator)) {
             return nin(path, arguments);
         }
+        if (RSQLOperators.IS_NULL.equals(operator)) {
+            return eq(path, null);
+        }
+        if (RSQLOperators.NOT_NULL.equals(operator)) {
+            return ne(path, null);
+        }
 
         throw new RsqlUnknowComparisionOperatorException(operator.getSymbol());
     }

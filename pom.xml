@@ -6,7 +6,7 @@
 
     <groupId>com.peluware</groupId>
     <artifactId>omni-search</artifactId>
-    <version>2.4.0</version>
+    <version>2.5.0</version>
     <packaging>pom</packaging>
 
     <name>Omni Search</name>
@@ -50,7 +50,7 @@
         <com.peluware.domaincommons.version>1.0.4</com.peluware.domaincommons.version>
         <org.hibernate.reactive.version>3.2.2.Final</org.hibernate.reactive.version>
         <io.smallrye.reactive.mutiny.version>2.9.5</io.smallrye.reactive.mutiny.version>
-        <cz.jirutka.rsql.parser.version>2.1.0</cz.jirutka.rsql.parser.version>
+        <io.github.nstdio.rsql.parser.version>2.4.0</io.github.nstdio.rsql.parser.version>
         <slf4j.version>2.0.17</slf4j.version>
     </properties>
 
@@ -117,9 +117,9 @@
                 <version>${com.peluware.domaincommons.version}</version>
             </dependency>
             <dependency>
-                <groupId>cz.jirutka.rsql</groupId>
+                <groupId>io.github.nstdio</groupId>
                 <artifactId>rsql-parser</artifactId>
-                <version>${cz.jirutka.rsql.parser.version}</version>
+                <version>${io.github.nstdio.rsql.parser.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.testcontainers</groupId>
