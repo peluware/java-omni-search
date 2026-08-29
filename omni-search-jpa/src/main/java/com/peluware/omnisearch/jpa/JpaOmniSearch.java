@@ -55,7 +55,9 @@ public class JpaOmniSearch implements OmniSearch {
         var root = cq.from(entityClass);
 
         var predicate = predicateBuilder.buildPredicate(root, options, cb, entityManager.getMetamodel());
-        cq.where(predicate);
+        if (predicate != null) {
+            cq.where(predicate);
+        }
 
         var sort = options.getSort();
         if (sort.isSorted()) {
@@ -98,9 +100,10 @@ public class JpaOmniSearch implements OmniSearch {
 
         var predicate = predicateBuilder.buildPredicate(root, options, cb, entityManager.getMetamodel());
 
-        cq
-                .where(predicate)
-                .select(cb.count(root));
+        cq.select(cb.count(root));
+        if (predicate != null) {
+            cq.where(predicate);
+        }
 
         var query = entityManager.createQuery(cq);
 

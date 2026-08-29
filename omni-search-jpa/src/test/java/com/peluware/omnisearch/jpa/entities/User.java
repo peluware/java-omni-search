@@ -22,6 +22,11 @@ public class User {
     @Enumerated(EnumType.STRING)
     private Level level;
 
+    /** A-uno anulable: es la forma sobre la que el tipo de join cambia qué filas sobreviven. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "country_code")
+    private Country country;
+
     @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.LAZY, orphanRemoval = true)
     @JoinColumn(name = "user_id")
     private List<House> houses = new ArrayList<>();
@@ -112,6 +117,14 @@ public class User {
         this.level = level;
     }
 
+    public Country getCountry() {
+        return country;
+    }
+
+    public void setCountry(Country country) {
+        this.country = country;
+    }
+
     public List<House> getHouses() {
         return houses;
     }
@@ -187,6 +200,11 @@ public class User {
 
         public Builder level(Level level) {
             user.setLevel(level);
+            return this;
+        }
+
+        public Builder country(Country country) {
+            user.setCountry(country);
             return this;
         }
 

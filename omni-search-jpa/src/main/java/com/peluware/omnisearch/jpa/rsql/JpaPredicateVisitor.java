@@ -67,7 +67,7 @@ public class JpaPredicateVisitor<T> implements RSQLVisitor<Predicate, Void> {
 
         var argumentParser = builderOptions.getArgumentParser();
 
-        var propertyPath = JpaUtils.findPath(node.getSelector(), this.path, metamodel);
+        var propertyPath = JpaUtils.findPath(node.getSelector(), this.path, metamodel, JoinType.LEFT);
         var type = propertyPath.getModel().getBindableJavaType();
 
         log.trace("Cast all arguments to type {}.", type.getName());

@@ -112,9 +112,9 @@ public class DefaultJpaOmniSearchPredicateBuilder implements JpaOmniSearchPredic
                 if (type == Attribute.PersistentAttributeType.BASIC) {
 
                     var basicPredicate = getBasicPredicates(
-                            search,
-                            path.get(propertyName),
-                            criteriaBuilder
+                        search,
+                        path.get(propertyName),
+                        criteriaBuilder
                     );
 
                     if (basicPredicate != null) {
@@ -123,22 +123,22 @@ public class DefaultJpaOmniSearchPredicateBuilder implements JpaOmniSearchPredic
                 } else if (type == Attribute.PersistentAttributeType.EMBEDDED) {
 
                     var embeddedPredicates = getSearchPredicates(
-                            search,
-                            path.get(propertyName),
-                            criteriaBuilder,
-                            metamodel
+                        search,
+                        path.get(propertyName),
+                        criteriaBuilder,
+                        metamodel
                     );
 
                     predicates.addAll(embeddedPredicates);
                 } else if (type == Attribute.PersistentAttributeType.ELEMENT_COLLECTION &&
-                        attribute instanceof PluralAttribute<?, ?, ?> plural &&
-                        path instanceof From<?, ?> from &&
-                        plural.getElementType().getPersistenceType() == Type.PersistenceType.BASIC) {
+                    attribute instanceof PluralAttribute<?, ?, ?> plural &&
+                    path instanceof From<?, ?> from &&
+                    plural.getElementType().getPersistenceType() == Type.PersistenceType.BASIC) {
 
                     var basicPredicate = getBasicPredicates(
-                            search,
-                            JpaUtils.getOrCreateJoin(from, propertyName, JoinType.LEFT),
-                            criteriaBuilder
+                        search,
+                        JpaUtils.getOrCreateJoin(from, propertyName, JoinType.LEFT),
+                        criteriaBuilder
                     );
 
                     if (basicPredicate != null) {
@@ -209,8 +209,8 @@ public class DefaultJpaOmniSearchPredicateBuilder implements JpaOmniSearchPredic
      * {@inheritDoc}
      */
     @Override
-    public <E> Predicate buildPredicate(From<?, E> from, OmniSearchBaseOptions options, CriteriaBuilder criteriaBuilder, Metamodel metamodel) {
-        var predicate = criteriaBuilder.conjunction();
+    public <E> @Nullable Predicate buildPredicate(From<?, E> from, OmniSearchBaseOptions options, CriteriaBuilder criteriaBuilder, Metamodel metamodel) {
+        Predicate predicate = null;
 
         var search = options.getSearch();
         if (search != null && !search.isBlank()) {
@@ -222,7 +222,7 @@ public class DefaultJpaOmniSearchPredicateBuilder implements JpaOmniSearchPredic
             var node = rsqlParser.parse(query);
             var visitor = new JpaPredicateVisitor<>(from, rsqlJpaBuilderOptions, criteriaBuilder, metamodel);
             var queryPredicates = node.accept(visitor);
-            predicate = criteriaBuilder.and(predicate, queryPredicates);
+            predicate = predicate == null ? queryPredicates : criteriaBuilder.and(predicate, queryPredicates);
         }
 
         return predicate;
