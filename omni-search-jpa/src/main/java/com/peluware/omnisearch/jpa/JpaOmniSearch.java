@@ -3,10 +3,11 @@ package com.peluware.omnisearch.jpa;
 import com.peluware.omnisearch.OmniSearch;
 import com.peluware.omnisearch.OmniSearchBaseOptions;
 import com.peluware.omnisearch.OmniSearchOptions;
-import com.peluware.omnisearch.jpa.rsql.DefaultRsqlJpaBuilderOptions;
-import com.peluware.omnisearch.jpa.rsql.RsqlJpaBuilderOptions;
-import cz.jirutka.rsql.parser.RSQLParser;
 import jakarta.persistence.*;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.From;
+import jakarta.persistence.criteria.Predicate;
+import org.jspecify.annotations.Nullable;
 
 import java.util.*;
 
@@ -17,23 +18,17 @@ import java.util.*;
 public class JpaOmniSearch implements OmniSearch {
 
     private final EntityManager entityManager;
-    private final JpaOmniSearchPredicateBuilder predicateBuilder;
+    private final JpaSearchPredicateBuilder searchPredicateBuilder;
+    private final JpaQueryPredicateBuilder queryPredicateBuilder;
 
-    public JpaOmniSearch(EntityManager entityManager, JpaOmniSearchPredicateBuilder predicateBuilder) {
+    public JpaOmniSearch(EntityManager entityManager, JpaSearchPredicateBuilder searchPredicateBuilder, JpaQueryPredicateBuilder queryPredicateBuilder) {
         this.entityManager = entityManager;
-        this.predicateBuilder = predicateBuilder;
-    }
-
-    public JpaOmniSearch(EntityManager entityManager, RSQLParser rsqlParser, RsqlJpaBuilderOptions rsqlBuilderTools) {
-        this(entityManager, new DefaultJpaOmniSearchPredicateBuilder(rsqlParser, rsqlBuilderTools));
-    }
-
-    public JpaOmniSearch(EntityManager entityManager, RSQLParser rsqlParser) {
-        this(entityManager, rsqlParser, new DefaultRsqlJpaBuilderOptions());
+        this.searchPredicateBuilder = searchPredicateBuilder;
+        this.queryPredicateBuilder = queryPredicateBuilder;
     }
 
     public JpaOmniSearch(EntityManager entityManager) {
-        this(entityManager, new RSQLParser());
+        this(entityManager, new DefaultJpaSearchPredicateBuilder(), new DefaultJpaQueryPredicateBuilder());
     }
 
     /**
@@ -54,7 +49,7 @@ public class JpaOmniSearch implements OmniSearch {
         var cq = cb.createQuery(entityClass);
         var root = cq.from(entityClass);
 
-        var predicate = predicateBuilder.buildPredicate(root, options, cb, entityManager.getMetamodel());
+        var predicate = predicate(root, options, cb);
         if (predicate != null) {
             cq.where(predicate);
         }
@@ -98,7 +93,7 @@ public class JpaOmniSearch implements OmniSearch {
         var cq = cb.createQuery(Long.class);
         var root = cq.from(entityClass);
 
-        var predicate = predicateBuilder.buildPredicate(root, options, cb, entityManager.getMetamodel());
+        var predicate = predicate(root, options, cb);
 
         cq.select(cb.count(root));
         if (predicate != null) {
@@ -110,6 +105,27 @@ public class JpaOmniSearch implements OmniSearch {
         hints.forEach(query::setHint);
 
         return query.getSingleResult();
+    }
+
+    private <E> @Nullable Predicate predicate(From<?, E> root, OmniSearchBaseOptions options, CriteriaBuilder cb) {
+        var metamodel = entityManager.getMetamodel();
+        var predicates = new ArrayList<Predicate>(2);
+
+        var search = options.getSearch();
+        if (search != null && !search.isBlank()) {
+            predicates.add(searchPredicateBuilder.buildSearchPredicate(root, search, options.getPropagations(), cb, metamodel));
+        }
+
+        var query = options.getQuery();
+        if (query != null) {
+            predicates.add(queryPredicateBuilder.buildQueryPredicate(root, query, cb, metamodel));
+        }
+
+        return switch (predicates.size()) {
+            case 0 -> null;
+            case 1 -> predicates.getFirst();
+            default -> cb.and(predicates);
+        };
     }
 
 }

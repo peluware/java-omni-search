@@ -1,15 +1,9 @@
 package com.peluware.omnisearch.mongodb;
 
 import com.peluware.omnisearch.EnumSearchCandidate;
-import com.peluware.omnisearch.OmniSearchBaseOptions;
 import com.peluware.omnisearch.mongodb.mapping.CompositeMongoMappingProvider;
 import com.peluware.omnisearch.mongodb.mapping.MongoMappingProvider;
-import com.peluware.omnisearch.mongodb.rsql.DefaultRsqlMongoBuilderOptions;
-import com.peluware.omnisearch.mongodb.rsql.MongoFilterVisitor;
-import com.peluware.omnisearch.mongodb.rsql.RsqlMongoBuilderOptions;
 import com.peluware.omnisearch.utils.ParseNumber;
-import cz.jirutka.rsql.parser.RSQLParser;
-import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.bson.types.ObjectId;
 import org.jspecify.annotations.Nullable;
@@ -27,13 +21,12 @@ import static com.mongodb.client.model.Filters.*;
 
 
 /**
- * Default implementation of {@link MongoOmniSearchFilterBuilder}.
+ * Default implementation of {@link MongoSearchFilterBuilder}.
  * <p>
- * Builds MongoDB {@link Bson} filters based on {@link OmniSearchBaseOptions},
- * combining text-based search across basic and complex fields, propagated
- * properties, and optional RSQL filtering.
+ * Builds the MongoDB {@link Bson} filter of a free-text search across basic and complex fields
+ * and propagated properties.
  */
-public class DefaultMongoOmniSearchFilterBuilder implements MongoOmniSearchFilterBuilder {
+public class DefaultMongoSearchFilterBuilder implements MongoSearchFilterBuilder {
 
     /**
      * Pattern used to detect UUID values in string form.
@@ -45,31 +38,19 @@ public class DefaultMongoOmniSearchFilterBuilder implements MongoOmniSearchFilte
      */
     protected static final Pattern OBJECT_ID_PATTERN = Pattern.compile("^[0-9a-fA-F]{24}$");
 
-    private static final Logger log = LoggerFactory.getLogger(DefaultMongoOmniSearchFilterBuilder.class);
+    private static final Logger log = LoggerFactory.getLogger(DefaultMongoSearchFilterBuilder.class);
 
     private final Map<Class<?>, List<Field>> basicFieldsCache = new ConcurrentHashMap<>();
     private final Map<Class<?>, List<Field>> complexFieldsCache = new ConcurrentHashMap<>();
 
-    private final RSQLParser rsqlParser;
-    private final RsqlMongoBuilderOptions rsqlBuilderOptions;
     private final MongoMappingProvider mappingProvider;
 
-    public DefaultMongoOmniSearchFilterBuilder(RSQLParser rsqlParser, RsqlMongoBuilderOptions rsqlBuilderOptions, MongoMappingProvider mappingProvider) {
-        this.rsqlParser = rsqlParser;
-        this.rsqlBuilderOptions = rsqlBuilderOptions;
+    public DefaultMongoSearchFilterBuilder(MongoMappingProvider mappingProvider) {
         this.mappingProvider = mappingProvider;
     }
 
-    public DefaultMongoOmniSearchFilterBuilder(RSQLParser rsqlParser, RsqlMongoBuilderOptions rsqlBuilderOptions) {
-        this(rsqlParser, rsqlBuilderOptions, CompositeMongoMappingProvider.withDefaults());
-    }
-
-    public DefaultMongoOmniSearchFilterBuilder(RSQLParser rsqlParser) {
-        this(rsqlParser, new DefaultRsqlMongoBuilderOptions());
-    }
-
-    public DefaultMongoOmniSearchFilterBuilder() {
-        this(new RSQLParser());
+    public DefaultMongoSearchFilterBuilder() {
+        this(CompositeMongoMappingProvider.withDefaults());
     }
 
     protected List<Field> getBasicFields(Class<?> clazz) {
@@ -97,28 +78,11 @@ public class DefaultMongoOmniSearchFilterBuilder implements MongoOmniSearchFilte
                 && !mappingProvider.isFieldTransient(field);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
-    public <D> Bson buildFilter(Class<D> documentClass, OmniSearchBaseOptions options) {
-
-        Bson filters = new Document();
-
-        var search = options.getSearch();
-        if (search != null && !search.isBlank()) {
-            filters = searchInAllProperties(search, documentClass, options.getPropagations());
-        }
-
-        var query = options.getQuery();
-        if (query != null) {
-            var node = rsqlParser.parse(query);
-            var visitor = new MongoFilterVisitor<>(documentClass, rsqlBuilderOptions, mappingProvider);
-            var rsqlFilter = node.accept(visitor);
-            filters = and(filters, rsqlFilter);
-        }
-
-        return filters;
-    }
-
-    private <D> Bson searchInAllProperties(String search, Class<D> documentClass, Set<String> propagations) {
+    public <D> Bson buildSearchFilter(Class<D> documentClass, String search, Set<String> propagations) {
         // Search in direct properties
         var searchFilters = new ArrayList<>(getSearchFilters(search, documentClass, ""));
 

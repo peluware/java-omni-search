@@ -95,8 +95,8 @@ public class JpaPredicateVisitor<T> implements RSQLVisitor<Predicate, Void> {
         }
 
         return switch (node.getOperator()) {
-            case OR -> criteriaBuilder.or(predicates.toArray(new Predicate[0]));
-            case AND -> criteriaBuilder.and(predicates.toArray(new Predicate[0]));
+            case OR -> criteriaBuilder.or(predicates);
+            case AND -> criteriaBuilder.and(predicates);
         };
     }
 }

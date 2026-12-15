@@ -5,11 +5,9 @@ import com.peluware.omnisearch.OmniSearch;
 import com.peluware.omnisearch.OmniSearchBaseOptions;
 import com.peluware.omnisearch.OmniSearchOptions;
 import com.mongodb.client.MongoDatabase;
+import com.mongodb.client.model.Filters;
 import com.peluware.omnisearch.mongodb.mapping.CompositeMongoMappingProvider;
 import com.peluware.omnisearch.mongodb.mapping.MongoMappingProvider;
-import com.peluware.omnisearch.mongodb.rsql.DefaultRsqlMongoBuilderOptions;
-import com.peluware.omnisearch.mongodb.rsql.RsqlMongoBuilderOptions;
-import cz.jirutka.rsql.parser.RSQLParser;
 import org.bson.BsonDocument;
 import org.bson.Document;
 import org.bson.conversions.Bson;
@@ -31,33 +29,23 @@ public class MongoOmniSearch implements OmniSearch {
     private static final Logger log = LoggerFactory.getLogger(MongoOmniSearch.class);
 
     private final MongoDatabase database;
-    private final MongoOmniSearchFilterBuilder filterBuilder;
+    private final MongoSearchFilterBuilder searchFilterBuilder;
+    private final MongoQueryFilterBuilder queryFilterBuilder;
     private final MongoMappingProvider mappingProvider;
 
-    public MongoOmniSearch(MongoDatabase database, MongoOmniSearchFilterBuilder filterBuilder, MongoMappingProvider mappingProvider) {
+    public MongoOmniSearch(MongoDatabase database, MongoSearchFilterBuilder searchFilterBuilder, MongoQueryFilterBuilder queryFilterBuilder, MongoMappingProvider mappingProvider) {
         this.database = database;
-        this.filterBuilder = filterBuilder;
+        this.searchFilterBuilder = searchFilterBuilder;
+        this.queryFilterBuilder = queryFilterBuilder;
         this.mappingProvider = mappingProvider;
     }
 
-    public MongoOmniSearch(MongoDatabase database, MongoOmniSearchFilterBuilder filterBuilder) {
-        this(database, filterBuilder, CompositeMongoMappingProvider.withDefaults());
-    }
-
-    public MongoOmniSearch(MongoDatabase database, RSQLParser rsqlParser, RsqlMongoBuilderOptions rsqlBuilderOptions, MongoMappingProvider mappingProvider) {
-        this(database, new DefaultMongoOmniSearchFilterBuilder(rsqlParser, rsqlBuilderOptions, mappingProvider), mappingProvider);
-    }
-
-    public MongoOmniSearch(MongoDatabase database, RSQLParser rsqlParser, RsqlMongoBuilderOptions rsqlBuilderOptions) {
-        this(database, rsqlParser, rsqlBuilderOptions, CompositeMongoMappingProvider.withDefaults());
-    }
-
-    public MongoOmniSearch(MongoDatabase database, RSQLParser rsqlParser) {
-        this(database, rsqlParser, new DefaultRsqlMongoBuilderOptions());
+    public MongoOmniSearch(MongoDatabase database, MongoSearchFilterBuilder searchFilterBuilder, MongoQueryFilterBuilder queryFilterBuilder) {
+        this(database, searchFilterBuilder, queryFilterBuilder, CompositeMongoMappingProvider.withDefaults());
     }
 
     public MongoOmniSearch(MongoDatabase database) {
-        this(database, new RSQLParser());
+        this(database, new DefaultMongoSearchFilterBuilder(), new DefaultMongoQueryFilterBuilder());
     }
 
     @Override
@@ -66,7 +54,7 @@ public class MongoOmniSearch implements OmniSearch {
         var collectionName = mappingProvider.collectionName(entityClass);
         var collection = database.getCollection(collectionName, entityClass);
 
-        var filter = filterBuilder.buildFilter(entityClass, options);
+        var filter = filter(entityClass, options);
 
         var findIterable = collection.find(filter);
 
@@ -109,12 +97,32 @@ public class MongoOmniSearch implements OmniSearch {
         var collectionName = mappingProvider.collectionName(entityClass);
         var collection = database.getCollection(collectionName, entityClass);
 
-        var filter = filterBuilder.buildFilter(entityClass, options);
+        var filter = filter(entityClass, options);
 
         debugJsonFilter(filter);
 
         log.debug("Executing MongoDB count query: {} for entity: {}", filter, entityClass.getSimpleName());
         return collection.countDocuments(filter);
+    }
+
+    private <E> Bson filter(Class<E> entityClass, OmniSearchBaseOptions options) {
+        var filters = new ArrayList<Bson>(2);
+
+        var search = options.getSearch();
+        if (search != null && !search.isBlank()) {
+            filters.add(searchFilterBuilder.buildSearchFilter(entityClass, search, options.getPropagations()));
+        }
+
+        var query = options.getQuery();
+        if (query != null) {
+            filters.add(queryFilterBuilder.buildQueryFilter(entityClass, query));
+        }
+
+        return switch (filters.size()) {
+            case 0 -> new Document();
+            case 1 -> filters.getFirst();
+            default -> Filters.and(filters);
+        };
     }
 
 
